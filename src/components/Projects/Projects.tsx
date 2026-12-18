@@ -1,11 +1,19 @@
 import "./Projects.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowUpRightFromSquare } from "@fortawesome/free-solid-svg-icons";
+import { faArrowUpRightFromSquare, faFilter } from "@fortawesome/free-solid-svg-icons";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { trackEvent } from "../../analytics";
 
 type ProjectCategory = "personal" | "openSource" | "academic" | "freelance";
+
+// Display order for the filter tags
+const CATEGORY_ORDER: ProjectCategory[] = [
+  "personal",
+  "academic",
+  "openSource",
+  "freelance",
+];
 
 type Project = {
   title: string;
@@ -33,14 +41,96 @@ const Projects = () => {
   // Control how many projects are visible
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
 
-  const isExpanded = visibleCount >= projects.length;
+  // Preload project images when the section is near the viewport
+  const sectionRef = useRef<HTMLElement>(null);
+  const imageKey = projects.map((project) => project.image).join("|");
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+
+        imageKey.split("|").forEach((src) => {
+          const img = new Image();
+          img.decoding = "async";
+          img.src = src;
+        });
+      },
+      { rootMargin: "600px 0px" }
+    );
+
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [imageKey]);
+
+  // Active category filter (null = show all)
+  const [activeCategory, setActiveCategory] =
+    useState<ProjectCategory | null>(null);
+
+  // Only offer tags that at least one project uses
+  const availableCategories = CATEGORY_ORDER.filter((category) =>
+    projects.some((project) => project.category === category)
+  );
+
+  const filteredProjects = activeCategory
+    ? projects.filter((project) => project.category === activeCategory)
+    : projects;
+
+  const isExpanded = visibleCount >= filteredProjects.length;
+
+  // Selecting the active tag again clears the filter
+  const handleFilterClick = (category: ProjectCategory) => {
+    const next = activeCategory === category ? null : category;
+
+    trackEvent(
+      "Projects",
+      next ? "Filter Select" : "Filter Clear",
+      category
+    );
+
+    setActiveCategory(next);
+    setVisibleCount(INITIAL_VISIBLE);
+  };
 
   return (
-    <section className="projects-section" id="projects">
+    <section className="projects-section" id="projects" ref={sectionRef}>
       <h2 className="section-title">{t("projects.title")}</h2>
+
+      {/* Category filter tags */}
+      <div
+        className="project-filters"
+        role="group"
+        aria-label={t("projects.filterLabel")}
+      >
+        <span className="project-filters-label" aria-hidden="true">
+          <FontAwesomeIcon icon={faFilter} />
+          {t("projects.filter")}
+        </span>
+
+        {availableCategories.map((category) => {
+          const isActive = activeCategory === category;
+
+          return (
+            <button
+              key={category}
+              type="button"
+              className={`project-filter${isActive ? " active" : ""}`}
+              aria-pressed={isActive}
+              onClick={() => handleFilterClick(category)}
+            >
+              {t(`projects.categories.${category}`)}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="projects-container">
-        {projects.slice(0, visibleCount).map((project, index) => (
-          <div className="bento-card project-card" key={index}>
+        {filteredProjects.slice(0, visibleCount).map((project) => (
+          <div className="bento-card project-card" key={project.title}>
             
             {/* Image or demo video */}
             <div className="project-image-wrapper">
@@ -66,6 +156,7 @@ const Projects = () => {
                   src={project.image}
                   alt={project.title}
                   className="project-image"
+                  decoding="async"
                 />
               )}
             </div>
@@ -122,7 +213,7 @@ const Projects = () => {
       </div>
 
       {/* View More / View Less */}
-      {projects.length > INITIAL_VISIBLE && (
+      {filteredProjects.length > INITIAL_VISIBLE && (
         <div className="projects-view-more">
           <button
             className="view-more-button"
@@ -134,14 +225,14 @@ const Projects = () => {
               );
 
               setVisibleCount(
-                isExpanded ? INITIAL_VISIBLE : projects.length
+                isExpanded ? INITIAL_VISIBLE : filteredProjects.length
               );
             }}
           >
             {isExpanded
               ? t("projects.viewLess")
               : t("projects.viewMore", {
-                count: projects.length - visibleCount,
+                count: filteredProjects.length - visibleCount,
               })}
           </button>
         </div>

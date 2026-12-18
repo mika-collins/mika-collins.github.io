@@ -117,6 +117,8 @@ const es = {
       title: "Mis Proyectos",
       viewLess: "Ver Menos",
       viewMore: "Ver Más ({{count}})",
+      filter: "Filtrar",
+      filterLabel: "Filtrar proyectos por categoría",
       categories: {
         personal: "Personal",
         openSource: "Código Abierto",
