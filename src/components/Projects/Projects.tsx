@@ -2,7 +2,7 @@ import "./Projects.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowUpRightFromSquare, faFilter } from "@fortawesome/free-solid-svg-icons";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { trackEvent } from "../../analytics";
 
 type ProjectCategory = "personal" | "openSource" | "academic" | "freelance";
@@ -41,6 +41,32 @@ const Projects = () => {
   // Control how many projects are visible
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
 
+  // Preload project images when the section is near the viewport
+  const sectionRef = useRef<HTMLElement>(null);
+  const imageKey = projects.map((project) => project.image).join("|");
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+
+        imageKey.split("|").forEach((src) => {
+          const img = new Image();
+          img.decoding = "async";
+          img.src = src;
+        });
+      },
+      { rootMargin: "600px 0px" }
+    );
+
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [imageKey]);
+
   // Active category filter (null = show all)
   const [activeCategory, setActiveCategory] =
     useState<ProjectCategory | null>(null);
@@ -71,7 +97,7 @@ const Projects = () => {
   };
 
   return (
-    <section className="projects-section" id="projects">
+    <section className="projects-section" id="projects" ref={sectionRef}>
       <h2 className="section-title">{t("projects.title")}</h2>
 
       {/* Category filter tags */}
@@ -130,6 +156,7 @@ const Projects = () => {
                   src={project.image}
                   alt={project.title}
                   className="project-image"
+                  decoding="async"
                 />
               )}
             </div>
